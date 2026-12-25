@@ -6,9 +6,9 @@
   window.__cgqbLoaded = true;
 
   const BAR_ID = 'cgqb-bar';
-  const CACHE_KEY = 'cgqb_stops_v2';
-  const SESSION_SYNC_KEY = 'cgqb_synced_v2';
-  const LAST_INDEX_KEY = 'cgqb_last_stop_index_v2';
+  const CACHE_KEY = 'cgqb_stops_v3';
+  const SESSION_SYNC_KEY = 'cgqb_synced_v3';
+  const LAST_INDEX_KEY = 'cgqb_last_stop_index_v3';
   const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
 
   // Fallback used only if initial discovery fails before any cache exists.
@@ -505,36 +505,52 @@
     }
   }
 
-  async function selectDotInMenu(menu, root, dots, targetIndex, prevLabel) {
+  async function readStableMenuLabel(menu, root) {
+    let prev = readMenuLabel(menu, root);
+    await sleep(45);
+    let curr = readMenuLabel(menu, root);
+    if (curr.fullLabel !== prev.fullLabel) {
+      await sleep(50);
+      curr = readMenuLabel(menu, root);
+    }
+    return curr;
+  }
+
+  async function selectDotInMenu(menu, root, dots, targetIndex, prevLabel, { waitForLabelChange = false } = {}) {
     const liveDots = getSortedDots(root);
-    const dot = liveDots[targetIndex] || dots[targetIndex];
+    const dotList = liveDots.length ? liveDots : dots;
+    const dot = dotList[targetIndex];
     if (!dot) return false;
     const r = dot.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
+    const rootRect = root.getBoundingClientRect();
+    let cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
 
-    pressAt(root, cx, cy);
-    let moved = await waitFor(() => {
+    const isDone = () => {
       const curDots = getSortedDots(root);
-      const idx = getActiveDotIndex(menu, root, curDots.length ? curDots : dots);
-      if (idx === targetIndex) return true;
-      if (prevLabel && readMenuLabel(menu, root).fullLabel !== prevLabel) return true;
+      const idx = getActiveDotIndex(menu, root, curDots.length ? curDots : dotList);
+      const labelNow = readMenuLabel(menu, root).fullLabel;
+      if (waitForLabelChange && prevLabel) {
+        return !!labelNow && labelNow !== prevLabel && (idx < 0 || idx === targetIndex);
+      }
+      if (idx === targetIndex && (!prevLabel || !waitForLabelChange)) return true;
+      if (prevLabel && labelNow && labelNow !== prevLabel) return true;
       return false;
-    }, 280, 25);
+    };
+
+    pressAt(root, cx, cy);
+    let moved = await waitFor(isDone, 350, 25);
 
     if (!moved) {
-      // Fallback: press directly on the dot element.
+      // Retry directly on the dot (nudging slightly toward the outer edge for first/last stops).
+      if (targetIndex === 0) cx = Math.min(cx, rootRect.left + 6);
+      else if (targetIndex === dotList.length - 1) cx = Math.max(cx, rootRect.right - 6);
+      pressAt(root, cx, cy);
       pressAt(dot, cx, cy);
-      moved = await waitFor(() => {
-        const curDots = getSortedDots(root);
-        const idx = getActiveDotIndex(menu, root, curDots.length ? curDots : dots);
-        if (idx === targetIndex) return true;
-        if (prevLabel && readMenuLabel(menu, root).fullLabel !== prevLabel) return true;
-        return false;
-      }, 280, 25);
+      moved = await waitFor(isDone, 350, 25);
     }
 
-    await sleep(35);
+    await sleep(40);
     return !!moved;
   }
 
@@ -570,8 +586,10 @@
         continue;
       }
 
-      await selectDotInMenu(menu, root, dots, i, currentLabelText);
-      const label = readMenuLabel(menu, root);
+      await selectDotInMenu(menu, root, dots, i, currentLabelText, {
+        waitForLabelChange: i !== currentIndex,
+      });
+      const label = await readStableMenuLabel(menu, root);
       const sig = capturePageState();
       currentIndex = getActiveDotIndex(menu, root, dots);
       currentLabelText = label.fullLabel;
@@ -587,7 +605,9 @@
 
     // Restore original stop if we moved away from it.
     if (origIndex >= 0 && origIndex < dots.length && currentIndex !== origIndex) {
-      await selectDotInMenu(menu, root, dots, origIndex, currentLabelText);
+      await selectDotInMenu(menu, root, dots, origIndex, currentLabelText, {
+        waitForLabelChange: true,
+      });
     }
 
     if (origIndex >= 0) setLastIndex(origIndex);
@@ -721,6 +741,14 @@
       label.fullLabel &&
       stops[idx].fullLabel.toLowerCase() !== label.fullLabel.toLowerCase()
     ) {
+      // Immediately patch this stop's label from the live menu and schedule full re-sync.
+      stops[idx] = {
+        ...stops[idx],
+        model: label.model,
+        effort: label.effort || label.fullLabel,
+        fullLabel: label.fullLabel,
+      };
+      saveCache(stops);
       needsRediscover = true;
     }
   }
