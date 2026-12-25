@@ -94,20 +94,34 @@
   outline-offset: 2px;
 }
 
-/* Effort: adaptive segmented control(s) */
+/* Effort: single adaptive segmented control */
 #cgqb-bar .cgqb-effort-wrap {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
 }
 
 #cgqb-bar .cgqb-effort {
+  flex-wrap: wrap;
+  justify-content: center;
   padding: 3px;
   gap: 2px;
   border-radius: 9999px;
   background: var(--cgqb-track);
+}
+
+#cgqb-bar .cgqb-model-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#cgqb-bar .cgqb-model-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--cgqb-ring);
+  flex: none;
 }
 
 #cgqb-bar .cgqb-model-tag {
@@ -124,7 +138,11 @@
   transition: color 0.18s ease;
 }
 
-#cgqb-bar .cgqb-effort.cgqb-group-active .cgqb-model-tag {
+#cgqb-bar .cgqb-model-divider + .cgqb-model-segment .cgqb-model-tag {
+  padding-left: 6px;
+}
+
+#cgqb-bar .cgqb-model-segment.cgqb-segment-active .cgqb-model-tag {
   color: var(--cgqb-text);
 }
 

@@ -876,18 +876,28 @@
     const distinctModels = new Set(groups.map((g) => g.model).filter(Boolean));
     const showModelTags = distinctModels.size > 1;
 
-    for (const group of groups) {
-      const pillEl = document.createElement('div');
-      pillEl.className = 'cgqb-group cgqb-effort' + (showModelTags ? ' cgqb-grouped' : '');
-      pillEl.setAttribute('role', 'radiogroup');
-      if (group.model) pillEl.dataset.model = group.model;
+    const pillEl = document.createElement('div');
+    pillEl.className = 'cgqb-group cgqb-effort' + (showModelTags ? ' cgqb-grouped' : '');
+    pillEl.setAttribute('role', 'radiogroup');
+
+    groups.forEach((group, groupIdx) => {
+      if (showModelTags && groupIdx > 0) {
+        const divider = document.createElement('span');
+        divider.className = 'cgqb-model-divider';
+        divider.setAttribute('aria-hidden', 'true');
+        pillEl.appendChild(divider);
+      }
+
+      const seg = document.createElement('div');
+      seg.className = 'cgqb-model-segment';
+      if (group.model) seg.dataset.model = group.model;
 
       if (showModelTags && group.model) {
         const tag = document.createElement('span');
         tag.className = 'cgqb-model-tag';
         tag.textContent = group.model;
         tag.title = `${group.model} (right-click to re-sync models)`;
-        pillEl.appendChild(tag);
+        seg.appendChild(tag);
       }
 
       for (const stop of group.items) {
@@ -899,11 +909,13 @@
           stop.fullLabel || btnLabel
         );
         btn.dataset.stopIndex = String(stop.index);
-        pillEl.appendChild(btn);
+        seg.appendChild(btn);
       }
 
-      wrap.appendChild(pillEl);
-    }
+      pillEl.appendChild(seg);
+    });
+
+    wrap.appendChild(pillEl);
   }
 
   function buildBar() {
@@ -968,16 +980,16 @@
     const wrap = bar.querySelector('.cgqb-effort-wrap');
     if (wrap) {
       wrap.style.display = hasTrigger ? '' : 'none';
-      const groups = wrap.querySelectorAll('.cgqb-effort');
-      groups.forEach((g) => {
-        let groupActive = false;
-        g.querySelectorAll('button[data-stop-index]').forEach((b) => {
+      const segments = wrap.querySelectorAll('.cgqb-model-segment');
+      segments.forEach((seg) => {
+        let segActive = false;
+        seg.querySelectorAll('button[data-stop-index]').forEach((b) => {
           const on = Number(b.dataset.stopIndex) === activeIdx;
-          if (on) groupActive = true;
+          if (on) segActive = true;
           b.classList.toggle('cgqb-on', on);
           b.setAttribute('aria-pressed', String(on));
         });
-        g.classList.toggle('cgqb-group-active', groupActive);
+        seg.classList.toggle('cgqb-segment-active', segActive);
       });
     }
 
